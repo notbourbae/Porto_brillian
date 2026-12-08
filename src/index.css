@@ -51,11 +51,8 @@ body {
   background: var(--color-brand-secondary);
 }
 
-/* Utility to remove focus outlines unless keyboard navigation is active */
-*:focus {
-  outline: none;
-}
-.focus-ring:focus-visible {
+/* Accessible keyboard focus indicator */
+*:focus-visible {
   outline: 2px solid var(--color-brand-secondary);
   outline-offset: 2px;
 }

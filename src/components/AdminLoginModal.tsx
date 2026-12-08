@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Lock, X, Eye, EyeOff, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Lock, X, Eye, EyeOff, ShieldCheck, AlertCircle, Mail } from 'lucide-react';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 interface AdminLoginModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -12,6 +13,7 @@ export default function AdminLoginModal({
   onClose,
   onLoginSuccess
 }: AdminLoginModalProps) {
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -19,25 +21,42 @@ export default function AdminLoginModal({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    if (!isSupabaseConfigured || !supabase) {
+      setError('Konfigurasi Supabase belum lengkap. Tambahkan VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di file .env.');
+      return;
+    }
+
+    if (!email.trim() || !password) {
+      setError('Email dan kata sandi wajib diisi.');
+      return;
+    }
+
     setIsSubmitting(true);
 
-    const savedPassword = localStorage.getItem('ethereal_admin_password') || 'Ibril1234#';
+    try {
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
 
-    // Simulate standard authentication delay for premium feel
-    setTimeout(() => {
-      if (password === savedPassword) {
+      if (authError) {
+        setError(authError.message || 'Email atau kata sandi salah. Silakan coba lagi.');
+      } else {
         onLoginSuccess();
+        setEmail('');
         setPassword('');
         setError('');
         onClose();
-      } else {
-        setError('Kata sandi yang Anda masukkan salah. Silakan coba lagi.');
       }
+    } catch {
+      setError('Terjadi kesalahan saat menghubungi server autentikasi.');
+    } finally {
       setIsSubmitting(false);
-    }, 450);
+    }
   };
 
   return (
@@ -57,7 +76,7 @@ export default function AdminLoginModal({
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.95, opacity: 0, y: 15 }}
         transition={{ type: 'spring', duration: 0.4 }}
-        className="relative w-full max-w-md bg-[#131617] border border-white/10 rounded-lg p-6 sm:p-8 shadow-2xl overflow-hidden z-10"
+        className="relative w-full max-w-md bg-brand-surface-low border border-white/10 rounded-lg p-6 sm:p-8 shadow-2xl overflow-hidden z-10"
       >
         {/* Subtle accent gradient bar */}
         <div className="absolute top-0 left-0 w-full h-[4px] bg-gradient-to-r from-brand-secondary via-emerald-500 to-teal-500" />
@@ -88,6 +107,23 @@ export default function AdminLoginModal({
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
             <label className="block font-mono text-[10px] uppercase tracking-widest text-brand-on-surface-variant font-bold">
+              EMAIL ADMIN
+            </label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-brand-on-surface-variant/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@domain.com"
+                autoFocus
+                className="w-full bg-brand-surface-container border border-white/10 hover:border-white/20 focus:border-brand-secondary rounded-sm text-white py-3 pl-10 pr-4 text-sm font-sans transition-all duration-300 outline-none placeholder:text-brand-on-surface-variant/35"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block font-mono text-[10px] uppercase tracking-widest text-brand-on-surface-variant font-bold">
               KATA SANDI ADMIN
             </label>
             <div className="relative">
@@ -96,8 +132,7 @@ export default function AdminLoginModal({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Masukkan kata sandi..."
-                autoFocus
-                className="w-full bg-[#1c1f21] border border-white/10 hover:border-white/20 focus:border-brand-secondary rounded-sm text-white py-3 pl-4 pr-12 text-sm font-sans transition-all duration-300 outline-none placeholder:text-brand-on-surface-variant/35"
+                className="w-full bg-brand-surface-container border border-white/10 hover:border-white/20 focus:border-brand-secondary rounded-sm text-white py-3 pl-4 pr-12 text-sm font-sans transition-all duration-300 outline-none placeholder:text-brand-on-surface-variant/35"
               />
               <button
                 type="button"

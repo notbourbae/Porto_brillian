@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Check, RotateCcw, Sparkles, LogOut, Key, Plus, Trash2, Edit2, ShieldAlert } from 'lucide-react';
+import { Check, RotateCcw, Sparkles, LogOut, Key, Plus, Trash2, Edit2, ShieldAlert, Upload } from 'lucide-react';
 import { Profile, Experience } from '../types';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 interface ProjectManagerProps {
   profile: Profile;
@@ -26,6 +27,61 @@ export default function ProjectManager({
   const [profRole, setProfRole] = useState(profile.role);
   const [profLocation, setProfLocation] = useState(profile.location);
   const [profAvatar, setProfAvatar] = useState(profile.avatarUrl);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarUploadError, setAvatarUploadError] = useState('');
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setAvatarUploadError('');
+
+    if (!file.type.startsWith('image/')) {
+      setAvatarUploadError('File harus berupa gambar (JPG, PNG, WEBP, dll).');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setAvatarUploadError('Ukuran foto maksimal 5 MB.');
+      return;
+    }
+
+    setIsUploadingAvatar(true);
+
+    try {
+      if (isSupabaseConfigured && supabase) {
+        const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+        const filePath = `profile-${Date.now()}.${ext}`;
+        const { error: uploadError } = await supabase.storage
+          .from('avatars')
+          .upload(filePath, file, { upsert: true });
+
+        if (uploadError) {
+          throw uploadError;
+        }
+
+        const { data } = supabase.storage.from('avatars').getPublicUrl(filePath);
+        if (data?.publicUrl) {
+          setProfAvatar(data.publicUrl);
+        }
+      } else {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+          reader.readAsDataURL(file);
+        });
+        if (dataUrl) {
+          setProfAvatar(dataUrl);
+        }
+      }
+    } catch (err: any) {
+      setAvatarUploadError(err?.message || 'Gagal mengunggah foto profil.');
+    } finally {
+      setIsUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
   const [profBio, setProfBio] = useState(profile.bio);
   const [profAbout1, setProfAbout1] = useState(profile.aboutParagraph1 || '');
   const [profAbout2, setProfAbout2] = useState(profile.aboutParagraph2 || '');
@@ -374,14 +430,31 @@ export default function ProjectManager({
 
               <div className="flex flex-col space-y-1.5">
                 <label className="font-mono text-[10px] uppercase tracking-wider text-brand-on-surface-variant">
-                  URL Foto Profil
+                  Foto Profil (URL atau Unggah)
                 </label>
-                <input
-                  type="text"
-                  value={profAvatar}
-                  onChange={(e) => setProfAvatar(e.target.value)}
-                  className="bg-brand-surface-lowest border border-white/10 hover:border-white/20 focus:border-brand-secondary rounded-sm text-white py-2 px-3 text-sm font-sans transition-colors duration-300 outline-none"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={profAvatar}
+                    onChange={(e) => setProfAvatar(e.target.value)}
+                    placeholder="https://... atau unggah foto"
+                    className="flex-1 min-w-0 bg-brand-surface-lowest border border-white/10 hover:border-white/20 focus:border-brand-secondary rounded-sm text-white py-2 px-3 text-sm font-sans transition-colors duration-300 outline-none"
+                  />
+                  <label className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-sm bg-brand-secondary/15 hover:bg-brand-secondary/25 border border-brand-secondary/30 text-brand-secondary text-xs font-medium cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{isUploadingAvatar ? 'Mengunggah...' : 'Unggah'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAvatarUpload}
+                      disabled={isUploadingAvatar}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                {avatarUploadError && (
+                  <p className="text-xs text-red-400">{avatarUploadError}</p>
+                )}
               </div>
 
               <div className="flex flex-col space-y-1.5 md:col-span-2">
